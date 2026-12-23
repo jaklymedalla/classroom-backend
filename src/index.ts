@@ -11,8 +11,11 @@ import { toNodeHandler } from "better-auth/node";
 import { auth } from "./lib/auth.js";
 
 const app = express();
-const port = 8000;
+const port = process.env.PORT ? Number(process.env.PORT) : 8000;
 
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  throw new Error("PORT must be a valid TCP port.");
+}
 
 
 if(!process.env.FRONTEND_URL) throw new Error("FRONTEND_URL is not defined in the environment variables.");
@@ -36,6 +39,6 @@ app.get("/", (_request, response) => {
   response.send("Classroom server is running.");
 });
 
-app.listen(port, () => {
-  console.log(`Server listening at http://localhost:${port}`);
+app.listen(port, "0.0.0.0", () => {
+  console.log(`Server listening on port ${port}`);
 });
