@@ -1,10 +1,78 @@
 import express from "express";
+import { and, desc, eq, getTableColumns, ilike, or, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { classes} from "../db/schema/index.js";
+import { classes, subjects, user } from "../db/schema/index.js";
 
 const router = express.Router();
 
 // Get all classes with optional search, subject, teacher filters, and pagination
+router.get("/", async (req, res) => {
+    try {
+        const { search, subject, teacher, page = 1, limit = 10 } = req.query;
+
+        const currentPage = Math.max(1, parseInt(String(page), 10) || 1);
+        const limitPerPage = Math.min(Math.max(1, parseInt(String(limit), 10) || 10), 100);
+        const offset = (currentPage - 1) * limitPerPage;
+
+        const filterConditions = [];
+
+        if (search) {
+            filterConditions.push(
+                or(
+                    ilike(classes.name, `%${String(search)}%`),
+                    ilike(classes.inviteCode, `%${String(search)}%`)
+                )
+            );
+        }
+
+        if (subject) {
+            filterConditions.push(ilike(subjects.name, `%${String(subject)}%`));
+        }
+
+        if (teacher) {
+            filterConditions.push(ilike(user.name, `%${String(teacher)}%`));
+        }
+
+        const whereClause = filterConditions.length > 0 ? and(...filterConditions) : undefined;
+
+        const countResult = await db
+            .select({ count: sql<number>`count(*)` })
+            .from(classes)
+            .innerJoin(subjects, eq(classes.subjectId, subjects.id))
+            .innerJoin(user, eq(classes.teacherId, user.id))
+            .where(whereClause);
+
+        const totalCount = countResult[0]?.count ?? 0;
+
+        const classesResult = await db
+            .select({
+                ...getTableColumns(classes),
+                subject: { ...getTableColumns(subjects) },
+                teacher: { ...getTableColumns(user) },
+            })
+            .from(classes)
+            .innerJoin(subjects, eq(classes.subjectId, subjects.id))
+            .innerJoin(user, eq(classes.teacherId, user.id))
+            .where(whereClause)
+            .orderBy(desc(classes.createdAt))
+            .limit(limitPerPage)
+            .offset(offset);
+
+        res.status(200).json({
+            data: classesResult,
+            pagination: {
+                page: currentPage,
+                limit: limitPerPage,
+                total: totalCount,
+                totalPages: Math.ceil(totalCount / limitPerPage),
+            }
+        });
+    } catch (e) {
+        console.error(`GET /classes error: ${e}`);
+        res.status(500).json({ error: "Failed to get classes" });
+    }
+});
+
 router.post("/", async (req, res) => {
     try{
         const [createdClass] = await db
