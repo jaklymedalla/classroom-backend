@@ -1,10 +1,10 @@
-import AgentAPI from "apminsight"
-AgentAPI.config()
+import AgentAPI from "apminsight";
+AgentAPI.config();
 
 import express from "express";
 import subjectsRouter from "./routes/subjects.js";
 import usersRouter from "./routes/users.js";
-import classesRouter from "./routes/classes.js"
+import classesRouter from "./routes/classes.js";
 import cors from "cors";
 import securityMiddleware from "./middleware/security.js";
 import { toNodeHandler } from "better-auth/node";
@@ -17,15 +17,27 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error("PORT must be a valid TCP port.");
 }
 
+if (!process.env.FRONTEND_URL) {
+  throw new Error("FRONTEND_URL is not defined in the environment variables.");
+}
 
-if(!process.env.FRONTEND_URL) throw new Error("FRONTEND_URL is not defined in the environment variables.");
-app.use(cors({
-  origin: process.env.FRONTEND_URL,
-  methods: ["GET", "POST", "PUT", "DELETE"],
-  credentials: true
-}));
+const allowedOrigin = process.env.FRONTEND_URL
+  .trim()
+  .replace(/^['"]|['"]$/g, "")
+  .replace(/\/+$/, "");
 
-app.all('/api/auth/{*splat}', toNodeHandler(auth));
+app.set("trust proxy", 1);
+
+const corsOptions: cors.CorsOptions = {
+  origin: allowedOrigin,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  credentials: true,
+};
+
+app.use(cors(corsOptions));
+app.options("/{*splat}", cors(corsOptions));
+
+app.all("/api/auth/{*splat}", toNodeHandler(auth));
 
 app.use(express.json());
 
